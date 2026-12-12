@@ -1,26 +1,31 @@
-# AlgoCore: A Command-Line Data Toolkit (Week 1)
+# AlgoCore: A Command-Line Data Toolkit
 
-A small C++ console tool that stores student records in memory using a `struct` and `std::vector`.
+A C++ console app to store, sort and search student records.
 
-## Build
-
-```
-g++ -Wall -Wextra -o toolkit main.cpp
-```
-
-(Needs g++ - on Windows use MinGW or WSL.)
-
-## Run
+## Build and run
 
 ```
-./toolkit        # Linux / Mac / WSL
-toolkit.exe      # Windows
+g++ -Wall -Wextra -o toolkit main.cpp Student.cpp
+./toolkit
 ```
+
+On Windows, run `toolkit.exe`.
 
 ## Menu
 
-1. Add - enter name, roll and marks
-2. Show All - prints every student in a table
-3. Quit - exits cleanly
+1. Add a student
+2. Show all
+3. Sort by marks (highest first)
+4. Search by name (partial, case-insensitive)
+5. Quit
 
-Typing letters where a number is expected will not crash the program; it just asks again.
+## File format
+
+Records are saved in `students.txt` in the folder you run the program from.
+One student per line: `name,roll,marks`
+
+```
+Asha Verma,12,88.5
+```
+
+Names cannot contain commas. The file is created on first run.
