@@ -1,8 +1,10 @@
 #include "Student.h"
 
+#include <cerrno>
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <stdexcept>
 
 Student::Student(const std::string& name, int roll, double marks)
     : name_(name), roll_(roll), marks_(marks) {}
@@ -10,22 +12,26 @@ Student::Student(const std::string& name, int roll, double marks)
 const std::string& Student::getName() const { return name_; }
 int Student::getRoll() const { return roll_; }
 double Student::getMarks() const { return marks_; }
+void Student::setName(const std::string& name) { name_ = name; }
+void Student::setMarks(double marks) { marks_ = marks; }
 
-bool saveToFile(const std::string& path, const std::vector<Student>& students) {
+void saveToFile(const std::string& path, const std::vector<Student>& students) {
     std::ofstream out(path);
-    if (!out) return false;
+    if (!out) throw std::runtime_error("cannot open " + path + " for writing");
     for (const auto& s : students) {
         out << s.getName() << ',' << s.getRoll() << ',' << s.getMarks() << '\n';
     }
     out.close();
-    return !out.fail();
+    if (out.fail()) throw std::runtime_error("writing to " + path + " failed");
 }
 
 void loadFromFile(const std::string& path, std::vector<Student>& students) {
     students.clear();
+    errno = 0;
     std::ifstream in(path);
     if (!in) {
-        std::ofstream create(path);  // first run: make an empty file
+        if (errno != ENOENT) throw std::runtime_error("cannot open " + path);
+        saveToFile(path, students);  // first run: make an empty file
         return;
     }
     std::string line;
@@ -42,4 +48,5 @@ void loadFromFile(const std::string& path, std::vector<Student>& students) {
             std::cout << "Skipped a bad line: " << line << "\n";
         }
     }
+    if (in.bad()) throw std::runtime_error("reading " + path + " failed");
 }

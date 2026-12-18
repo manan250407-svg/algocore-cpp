@@ -1,12 +1,15 @@
-// AlgoCore - Week 2: classes, file saving, sorting and search
+// AlgoCore - Week 3: history list, binary search and error handling
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "History.h"
 #include "Student.h"
 
 const std::string DATA_FILE = "students.txt";
@@ -121,22 +124,112 @@ std::string readName() {
     }
 }
 
-// Saves the list and reports a problem if it fails.
-void save(const std::vector<Student>& students) {
-    if (!saveToFile(DATA_FILE, students)) {
-        std::cout << "Warning: could not save to " << DATA_FILE << "\n";
+// Saves the list and shows a friendly message if it fails.
+void save(const std::vector<Student>& students, bool canSave) {
+    if (!canSave) {
+        std::cout << "Not saved, so that the unread file is not overwritten.\n";
+        return;
     }
+    try {
+        saveToFile(DATA_FILE, students);
+    } catch (const std::runtime_error& e) {
+        std::cout << "Sorry, could not save: " << e.what() << "\n";
+    }
+}
+
+// Returns the position of the student with this roll, or -1.
+int findByRoll(const std::vector<Student>& students, int roll) {
+    for (std::size_t i = 0; i < students.size(); ++i) {
+        if (students[i].getRoll() == roll) return static_cast<int>(i);
+    }
+    return -1;
+}
+
+// Recursive binary search over students sorted by marks, highest first.
+// Looks in [low, high) and returns the first position with these marks, or -1.
+// Base case: the range is empty, so low is the only possible position.
+// Recursive case: check the middle and search the half that can hold it.
+int binarySearch(const std::vector<Student>& sorted, double marks,
+                 std::size_t low, std::size_t high) {
+    if (low >= high) {
+        const bool found = low < sorted.size() && sorted[low].getMarks() == marks;
+        return found ? static_cast<int>(low) : -1;
+    }
+    const std::size_t mid = low + (high - low) / 2;
+    if (sorted[mid].getMarks() > marks) {
+        return binarySearch(sorted, marks, mid + 1, high);
+    }
+    return binarySearch(sorted, marks, low, mid);
+}
+
+// Same answer as binarySearch, but checks one student at a time.
+int linearSearch(const std::vector<Student>& sorted, double marks) {
+    auto it = std::find_if(sorted.begin(), sorted.end(), [marks](const Student& s) {
+        return s.getMarks() == marks;
+    });
+    return it == sorted.end() ? -1 : static_cast<int>(it - sorted.begin());
+}
+
+// Finds students with exact marks. Works on a copy so the list order is kept.
+void searchByMarks(std::vector<Student> sorted, double marks) {
+    sortByMarks(sorted);
+    const int pos = binarySearch(sorted, marks, 0, sorted.size());
+    std::cout << "Matches linear search: "
+              << (pos == linearSearch(sorted, marks) ? "yes" : "no") << "\n";
+    if (pos < 0) {
+        std::cout << "No student found.\n";
+        return;
+    }
+    printHeader();
+    for (std::size_t i = pos; i < sorted.size() && sorted[i].getMarks() == marks; ++i) {
+        printRow(sorted[i]);
+    }
+}
+
+// Times both searches on 100 generated students. Real data is not touched.
+void compareSearchTimes() {
+    std::vector<Student> data;
+    for (int i = 0; i < 100; ++i) data.emplace_back("Student", i, 100 - i);
+    const int repeats = 100000;
+
+    // volatile stops the compiler from skipping the loops
+    volatile long long check = 0;
+    auto timeIt = [&](auto search) {
+        const auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < repeats; ++i) check = check + search(100 - i % 100);
+        const std::chrono::duration<double, std::milli> ms =
+            std::chrono::steady_clock::now() - start;
+        return ms.count();
+    };
+
+    const double binary = timeIt([&](double m) {
+        return binarySearch(data, m, 0, data.size());
+    });
+    const double linear = timeIt([&](double m) { return linearSearch(data, m); });
+
+    std::cout << std::fixed << std::setprecision(2) << repeats
+              << " searches on 100 students\n"
+              << "Binary search: " << binary << " ms\n"
+              << "Linear search: " << linear << " ms\n";
 }
 
 int main() {
     std::vector<Student> students;
-    loadFromFile(DATA_FILE, students);
+    History history;
+    bool canSave = true;
+    try {
+        loadFromFile(DATA_FILE, students);
+    } catch (const std::runtime_error& e) {
+        std::cout << "Sorry, could not load your data: " << e.what() << "\n";
+        canSave = false;
+    }
     bool running = true;
 
     while (running) {
         std::cout << "\n=== AlgoCore ===\n"
-                  << "1) Add\n2) Show All\n3) Sort by Marks\n"
-                  << "4) Search by Name\n5) Quit\n";
+                  << "1) Add\n2) Show All\n3) Sort by Marks\n4) Search by Name\n"
+                  << "5) Edit\n6) Delete\n7) Search by Marks\n8) Show History\n"
+                  << "9) Compare Search Times\n0) Quit\n";
         int choice = readInt("Choice: ");
         if (std::cin.eof()) break;
 
@@ -146,9 +239,14 @@ int main() {
                 const int roll = readInt("Roll: ");
                 const double marks = readDouble("Marks: ");
                 if (std::cin.eof()) break;
+                if (findByRoll(students, roll) >= 0) {
+                    std::cout << "That roll number already exists.\n";
+                    break;
+                }
                 students.emplace_back(name, roll, marks);
-                save(students);
+                history.add("Added " + name + " (roll " + std::to_string(roll) + ")");
                 std::cout << "Student added.\n";
+                save(students, canSave);
                 break;
             }
             case 2:
@@ -165,13 +263,55 @@ int main() {
                 searchByName(students, query);
                 break;
             }
-            case 5:
-                save(students);
+            case 5: {
+                const int roll = readInt("Roll to edit: ");
+                const int pos = findByRoll(students, roll);
+                if (pos < 0) {
+                    std::cout << "No student found.\n";
+                    break;
+                }
+                const std::string name = readName();
+                const double marks = readDouble("Marks: ");
+                if (std::cin.eof()) break;
+                students[pos].setName(name);
+                students[pos].setMarks(marks);
+                history.add("Edited " + name + " (roll " + std::to_string(roll) + ")");
+                std::cout << "Student updated.\n";
+                save(students, canSave);
+                break;
+            }
+            case 6: {
+                const int roll = readInt("Roll to delete: ");
+                const int pos = findByRoll(students, roll);
+                if (pos < 0) {
+                    std::cout << "No student found.\n";
+                    break;
+                }
+                const std::string name = students[pos].getName();
+                students.erase(students.begin() + pos);
+                history.add("Deleted " + name + " (roll " + std::to_string(roll) + ")");
+                std::cout << "Student deleted.\n";
+                save(students, canSave);
+                break;
+            }
+            case 7: {
+                const double marks = readDouble("Marks to find: ");
+                if (!std::cin.eof()) searchByMarks(students, marks);
+                break;
+            }
+            case 8:
+                history.print();
+                break;
+            case 9:
+                compareSearchTimes();
+                break;
+            case 0:
+                save(students, canSave);
                 std::cout << "Bye!\n";
                 running = false;
                 break;
             default:
-                std::cout << "Please choose 1 to 5.\n";
+                std::cout << "Please choose 0 to 9.\n";
         }
         if (std::cin.eof()) break;
     }
