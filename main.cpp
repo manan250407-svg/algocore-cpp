@@ -1,7 +1,8 @@
-// AlgoCore - Week 3: history list, binary search and error handling
+// AlgoCore: a command-line student record toolkit.
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -9,8 +10,12 @@
 #include <string>
 #include <vector>
 
+#include "Algorithms.h"
 #include "History.h"
+#include "Import.h"
+#include "Report.h"
 #include "Student.h"
+#include "Tests.h"
 
 const std::string DATA_FILE = "students.txt";
 
@@ -45,14 +50,6 @@ std::string toLower(std::string text) {
         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     }
     return text;
-}
-
-// Sorts students from highest to lowest marks.
-void sortByMarks(std::vector<Student>& students) {
-    std::sort(students.begin(), students.end(),
-              [](const Student& a, const Student& b) {
-                  return a.getMarks() > b.getMarks();
-              });
 }
 
 // Prints every student whose name contains the query, ignoring case.
@@ -124,6 +121,26 @@ std::string readName() {
     }
 }
 
+// Keeps asking until the roll number is positive.
+int readRoll(const std::string& prompt) {
+    int roll = readInt(prompt);
+    while (roll <= 0 && !std::cin.eof()) {
+        std::cout << "Roll must be positive.\n";
+        roll = readInt(prompt);
+    }
+    return roll;
+}
+
+// Keeps asking until marks are between 0 and 100.
+double readMarks(const std::string& prompt) {
+    double marks = readDouble(prompt);
+    while (!(marks >= 0 && marks <= 100) && !std::cin.eof()) {
+        std::cout << "Marks must be from 0 to 100.\n";
+        marks = readDouble(prompt);
+    }
+    return marks;
+}
+
 // Saves the list and shows a friendly message if it fails.
 void save(const std::vector<Student>& students, bool canSave) {
     if (!canSave) {
@@ -135,39 +152,6 @@ void save(const std::vector<Student>& students, bool canSave) {
     } catch (const std::runtime_error& e) {
         std::cout << "Sorry, could not save: " << e.what() << "\n";
     }
-}
-
-// Returns the position of the student with this roll, or -1.
-int findByRoll(const std::vector<Student>& students, int roll) {
-    for (std::size_t i = 0; i < students.size(); ++i) {
-        if (students[i].getRoll() == roll) return static_cast<int>(i);
-    }
-    return -1;
-}
-
-// Recursive binary search over students sorted by marks, highest first.
-// Looks in [low, high) and returns the first position with these marks, or -1.
-// Base case: the range is empty, so low is the only possible position.
-// Recursive case: check the middle and search the half that can hold it.
-int binarySearch(const std::vector<Student>& sorted, double marks,
-                 std::size_t low, std::size_t high) {
-    if (low >= high) {
-        const bool found = low < sorted.size() && sorted[low].getMarks() == marks;
-        return found ? static_cast<int>(low) : -1;
-    }
-    const std::size_t mid = low + (high - low) / 2;
-    if (sorted[mid].getMarks() > marks) {
-        return binarySearch(sorted, marks, mid + 1, high);
-    }
-    return binarySearch(sorted, marks, low, mid);
-}
-
-// Same answer as binarySearch, but checks one student at a time.
-int linearSearch(const std::vector<Student>& sorted, double marks) {
-    auto it = std::find_if(sorted.begin(), sorted.end(), [marks](const Student& s) {
-        return s.getMarks() == marks;
-    });
-    return it == sorted.end() ? -1 : static_cast<int>(it - sorted.begin());
 }
 
 // Finds students with exact marks. Works on a copy so the list order is kept.
@@ -213,7 +197,51 @@ void compareSearchTimes() {
               << "Linear search: " << linear << " ms\n";
 }
 
-int main() {
+// Imports a CSV file, prints the summary and saves the new records.
+void importStudents(std::vector<Student>& students, History& history, bool canSave) {
+    std::string path;
+    std::cout << "CSV file path: ";
+    if (!std::getline(std::cin, path)) return;
+    try {
+        std::cout << "Importing...\n";
+        const ImportResult result = importFromCSV(path, students);
+        for (const auto& error : result.errors) std::cout << "Skipped " << error << "\n";
+        std::cout << "Imported: " << result.added << ", skipped: " << result.skipped << "\n";
+        if (result.added > 0) {
+            history.add("Imported " + std::to_string(result.added) + " students from " + path);
+            save(students, canSave);
+        }
+    } catch (const std::runtime_error& e) {
+        std::cout << "Sorry, could not import: " << e.what() << "\n";
+    }
+}
+
+// Shows the report and can also write it to report.txt.
+void generateReport(const std::vector<Student>& students) {
+    const std::string report = formatReport(students);
+    std::cout << report;
+    if (students.empty()) return;
+    std::string answer;
+    std::cout << "Save to report.txt? (y/n): ";
+    std::getline(std::cin, answer);
+    if (answer != "y" && answer != "Y") return;
+    std::ofstream out("report.txt");
+    out << report;
+    out.close();
+    std::cout << (out.fail() ? "Could not write report.txt\n" : "Saved report.txt\n");
+}
+
+// Runs the tests with --test, otherwise shows the menu until the user quits.
+int main(int argc, char* argv[]) {
+    if (argc > 1 && std::string(argv[1]) == "--test") {
+        try {
+            return runTests() ? 0 : 1;
+        } catch (const std::runtime_error& e) {
+            std::cout << "FAIL  " << e.what() << "\n";
+            return 1;
+        }
+    }
+
     std::vector<Student> students;
     History history;
     bool canSave = true;
@@ -229,15 +257,15 @@ int main() {
         std::cout << "\n=== AlgoCore ===\n"
                   << "1) Add\n2) Show All\n3) Sort by Marks\n4) Search by Name\n"
                   << "5) Edit\n6) Delete\n7) Search by Marks\n8) Show History\n"
-                  << "9) Compare Search Times\n0) Quit\n";
+                  << "9) Compare Search Times\n10) Import CSV\n11) Generate Report\n0) Quit\n";
         int choice = readInt("Choice: ");
         if (std::cin.eof()) break;
 
         switch (choice) {
             case 1: {
                 const std::string name = readName();
-                const int roll = readInt("Roll: ");
-                const double marks = readDouble("Marks: ");
+                const int roll = readRoll("Roll: ");
+                const double marks = readMarks("Marks: ");
                 if (std::cin.eof()) break;
                 if (findByRoll(students, roll) >= 0) {
                     std::cout << "That roll number already exists.\n";
@@ -271,7 +299,7 @@ int main() {
                     break;
                 }
                 const std::string name = readName();
-                const double marks = readDouble("Marks: ");
+                const double marks = readMarks("Marks: ");
                 if (std::cin.eof()) break;
                 students[pos].setName(name);
                 students[pos].setMarks(marks);
@@ -305,13 +333,19 @@ int main() {
             case 9:
                 compareSearchTimes();
                 break;
+            case 10:
+                importStudents(students, history, canSave);
+                break;
+            case 11:
+                generateReport(students);
+                break;
             case 0:
                 save(students, canSave);
                 std::cout << "Bye!\n";
                 running = false;
                 break;
             default:
-                std::cout << "Please choose 0 to 9.\n";
+                std::cout << "Please choose 0 to 11.\n";
         }
         if (std::cin.eof()) break;
     }

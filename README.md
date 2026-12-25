@@ -5,11 +5,19 @@ A C++ console app to store, edit, sort and search student records.
 ## Build and run
 
 ```
-g++ -std=c++17 -Wall -Wextra -o toolkit main.cpp Student.cpp History.cpp
+g++ -std=c++17 -Wall -Wextra -o toolkit main.cpp Student.cpp History.cpp Algorithms.cpp Import.cpp Report.cpp Tests.cpp
 ./toolkit
 ```
 
 On Windows, run `toolkit.exe`.
+
+## Tests
+
+```
+./toolkit --test
+```
+
+Checks sorting, binary search, CSV import and the report.
 
 ## Menu
 
@@ -22,6 +30,8 @@ On Windows, run `toolkit.exe`.
 7. Search by exact marks (binary search)
 8. Show history
 9. Compare search times
+10. Import CSV
+11. Generate report
 0. Quit
 
 ## File format
@@ -34,6 +44,16 @@ Asha Verma,12,88.5
 ```
 
 Names cannot contain commas. The file is created on first run.
+
+## CSV import and report
+
+Option 10 reads `name,roll,marks` rows (header optional). Rows with missing fields, a bad or duplicate roll, or marks outside 0 to 100 are skipped and listed. Try it with `sample.csv`, which has five bad rows on purpose.
+
+Option 11 shows the average, highest and lowest scorer and grade counts (A 85+, B 70+, C 50+, D below 50), and can save them to `report.txt`.
+
+## Screenshots
+
+Add 2-3 screenshots here: CSV import, sort and report.
 
 ## Action history
 

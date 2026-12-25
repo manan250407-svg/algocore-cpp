@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+// One student record.
 class Student {
 public:
     Student(const std::string& name, int roll, double marks);

@@ -6,6 +6,7 @@
 #include <sstream>
 #include <stdexcept>
 
+// Constructor, getters and setters.
 Student::Student(const std::string& name, int roll, double marks)
     : name_(name), roll_(roll), marks_(marks) {}
 
@@ -15,6 +16,7 @@ double Student::getMarks() const { return marks_; }
 void Student::setName(const std::string& name) { name_ = name; }
 void Student::setMarks(double marks) { marks_ = marks; }
 
+// Writes one comma-separated line per student.
 void saveToFile(const std::string& path, const std::vector<Student>& students) {
     std::ofstream out(path);
     if (!out) throw std::runtime_error("cannot open " + path + " for writing");
@@ -25,6 +27,7 @@ void saveToFile(const std::string& path, const std::vector<Student>& students) {
     if (out.fail()) throw std::runtime_error("writing to " + path + " failed");
 }
 
+// Reads the saved file back into the list.
 void loadFromFile(const std::string& path, std::vector<Student>& students) {
     students.clear();
     errno = 0;

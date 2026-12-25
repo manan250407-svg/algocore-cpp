@@ -3,6 +3,7 @@
 #include <ctime>
 #include <iostream>
 
+// Appends a timestamped entry at the tail.
 void History::add(const std::string& action) {
     const std::time_t now = std::time(nullptr);
     char stamp[32] = "unknown time";
@@ -21,6 +22,7 @@ void History::add(const std::string& action) {
     tail_ = added;
 }
 
+// Walks the list and prints every entry.
 void History::print() const {
     if (!head_) {
         std::cout << "No actions yet.\n";
